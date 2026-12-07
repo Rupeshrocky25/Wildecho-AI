@@ -1,0 +1,40 @@
+# Python / Virtual Environment
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node / Frontend
+node_modules/
+dist/
+build/
+*.local
+
+# Environment & Secrets
+.env
+
+# Local Database & Runtime Storage
+storage/*.db
+storage/*.db-*
+storage/*.wav
+storage/recordings/
+storage/segments/
+storage/reference_library/
+storage/unknown_events/
+storage/models/
+storage/indexes/
+storage/matplotlib/
+storage/test_storage/
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log

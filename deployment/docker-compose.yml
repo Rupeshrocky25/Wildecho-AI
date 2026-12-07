@@ -1,0 +1,217 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:16-alpine
+    container_name: wildecho-postgres
+    environment:
+      POSTGRES_DB: wildecho
+      POSTGRES_USER: wildecho
+      POSTGRES_PASSWORD: wildecho
+      POSTGRES_INITDB_ARGS: "--encoding=UTF-8 --lc-collate=C --lc-ctype=C"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init-scripts:/docker-entrypoint-initdb.d
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wildecho -d wildecho"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - wildecho-network
+    restart: unless-stopped
+
+  # Redis for Celery and caching
+  redis:
+    image: redis:7-alpine
+    container_name: wildecho-redis
+    command: redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - wildecho-network
+    restart: unless-stopped
+
+  # Backend API
+  backend:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    container_name: wildecho-backend
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://wildecho:wildecho@postgres:5432/wildecho
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/1
+      - CELERY_RESULT_BACKEND=redis://redis:6379/2
+      - STORAGE_ROOT=/app/storage
+      - TARGET_SAMPLE_RATE=22050
+      - MAX_UPLOAD_SIZE_MB=2048
+      - DEBUG=false
+      - LOG_LEVEL=INFO
+      - SECRET_KEY=${SECRET_KEY:-change-this-in-production}
+      - ALLOWED_ORIGINS=http://localhost:5173,http://localhost:3000
+    volumes:
+      - wildecho-storage:/app/storage
+      - ./config:/app/config
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - wildecho-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 4G
+        reservations:
+          memory: 2G
+
+  # Celery Worker for Audio Processing
+  worker-audio:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile.worker
+    container_name: wildecho-worker-audio
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://wildecho:wildecho@postgres:5432/wildecho
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/1
+      - CELERY_RESULT_BACKEND=redis://redis:6379/2
+      - STORAGE_ROOT=/app/storage
+      - TARGET_SAMPLE_RATE=22050
+      - DEBUG=false
+      - LOG_LEVEL=INFO
+    volumes:
+      - wildecho-storage:/app/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - wildecho-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 4G
+        reservations:
+          memory: 2G
+    command: celery -A app.workers.celery_app worker -Q audio_processing -c 2 --loglevel=info
+
+  # Celery Worker for Model Training
+  worker-training:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile.worker
+    container_name: wildecho-worker-training
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://wildecho:wildecho@postgres:5432/wildecho
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/1
+      - CELERY_RESULT_BACKEND=redis://redis:6379/2
+      - STORAGE_ROOT=/app/storage
+      - DEBUG=false
+      - LOG_LEVEL=INFO
+    volumes:
+      - wildecho-storage:/app/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - wildecho-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 8G
+        reservations:
+          memory: 4G
+    command: celery -A app.workers.celery_app worker -Q model_training -c 1 --loglevel=info
+
+  # Celery Beat for Periodic Tasks
+  celery-beat:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile.worker
+    container_name: wildecho-celery-beat
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://wildecho:wildecho@postgres:5432/wildecho
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/1
+      - CELERY_RESULT_BACKEND=redis://redis:6379/2
+      - DEBUG=false
+      - LOG_LEVEL=INFO
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - wildecho-network
+    restart: unless-stopped
+    command: celery -A app.workers.celery_app beat --loglevel=info
+
+  # Frontend (Development)
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+    container_name: wildecho-frontend
+    environment:
+      - VITE_API_URL=http://localhost:8000/api/v1
+      - VITE_WS_URL=ws://localhost:8000/api/v1/ws
+    ports:
+      - "5173:5173"
+    volumes:
+      - ../frontend:/app
+      - /app/node_modules
+    networks:
+      - wildecho-network
+    restart: unless-stopped
+    profiles:
+      - dev
+
+  # Nginx Reverse Proxy (Production)
+  nginx:
+    image: nginx:alpine
+    container_name: wildecho-nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/ssl:/etc/nginx/ssl:ro
+    depends_on:
+      - backend
+      - frontend
+    networks:
+      - wildecho-network
+    restart: unless-stopped
+    profiles:
+      - prod
+
+volumes:
+  postgres_data:
+  redis_data:
+  wildecho-storage:
+
+networks:
+  wildecho-network:
+    driver: bridge
