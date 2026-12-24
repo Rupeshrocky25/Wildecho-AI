@@ -157,6 +157,8 @@ export function PatternInspectorModal({
   useEffect(() => {
     if (!patternId) return;
     let mounted = true;
+    setPattern(null);
+    setTimeline(null);
     setLoading(true);
     setError('');
     setSaveSuccess('');
@@ -167,6 +169,7 @@ export function PatternInspectorModal({
         if (!mounted) return;
         setPattern(pat);
         setLabel(pat.human_label || '');
+        setIdentificationStatus(pat.metadata?.identification_status === 'provisional' ? 'provisional' : 'confirmed');
         setIsBiological(pat.is_biological !== false);
         setSoundCategory(pat.sound_category || (pat.is_biological === false ? 'machinery' : 'wildlife'));
         setSelectedSpeciesId(pat.verified_species_id || '');
@@ -220,6 +223,17 @@ export function PatternInspectorModal({
   const activeClipId = selectedSegmentId && availableClipIds.has(selectedSegmentId)
     ? selectedSegmentId
     : availableClipIds.values().next().value;
+  const history = Array.isArray(pattern?.metadata?.identification_history)
+    ? pattern.metadata.identification_history : [];
+  const reviewEntry = [...history].reverse().find((entry: any) =>
+    ['label_decision', 'identified_sound', 'approved_species'].includes(entry?.action)
+  );
+  const savedReview = reviewEntry || (pattern?.verified_at ? {
+    human_label: pattern.human_label,
+    verified_by: pattern.verified_by,
+    timestamp: pattern.verified_at,
+    identification_status: pattern.metadata?.identification_status,
+  } : null);
 
   const openClip = (segmentId: number) => {
     if (!availableClipIds.has(segmentId)) return;
@@ -291,9 +305,14 @@ export function PatternInspectorModal({
         notes: notes.trim() || undefined,
         identification_status: identificationStatus,
       });
+      setSaveSuccess('Label decision saved.');
       await refreshSpecies();
       onIdentified();
-      onClose();
+      try {
+        setPattern(await api.analysis.getPattern(patternId));
+      } catch {
+        setError('Decision saved. Reopen the folder to reload the review record.');
+      }
     } catch (e: any) {
       setError(e?.message || 'Failed to save identification');
     } finally {
@@ -410,6 +429,18 @@ export function PatternInspectorModal({
           })()}
 
           {pattern && !activeClipId && <p role="status">No approved clips are configured for this folder.</p>}
+
+          <section aria-label="Saved review record" style={{ background: '#0b1826', border: '1px solid #1b3a52', borderRadius: 10, padding: 12 }}>
+            <strong>Saved review record</strong>
+            {savedReview ? (
+              <dl style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '5px 12px', fontSize: 12, marginBottom: 0 }}>
+                <dt>Label</dt><dd>{savedReview.human_label || savedReview.species_name || 'Not recorded'}</dd>
+                <dt>Decision</dt><dd>{savedReview.identification_status || 'Not recorded'}</dd>
+                <dt>Verifier ID</dt><dd>{savedReview.verified_by ?? 'Not recorded'}</dd>
+                <dt>Recorded time</dt><dd>{savedReview.timestamp || 'Not recorded'}</dd>
+              </dl>
+            ) : <p style={{ fontSize: 12 }}>No saved review record available.</p>}
+          </section>
 
           {/* Identification / Save Folder Form */}
           {folderFullyPermitted && <form onSubmit={handleIdentifySubmit} style={{ background: '#0b1826', border: '1px solid #1b3a52', borderRadius: '10px', padding: '12px', display: 'grid', gap: '8px', alignContent: 'start' }}>
@@ -579,7 +610,7 @@ export function PatternInspectorModal({
               </div>
             )}
 
-            <div style={{ display: 'flex', gap: '12px', alignItems: 'center', fontSize: '11px' }}>
+            <div role="group" aria-label="Label decision" style={{ display: 'flex', gap: '12px', alignItems: 'center', fontSize: '11px' }}>
               <span style={{ color: 'var(--muted)' }}>Label Status:</span>
               <label style={{ display: 'flex', alignItems: 'center', gap: '4px', cursor: 'pointer' }}>
                 <input type="radio" checked={identificationStatus === 'confirmed'} onChange={() => setIdentificationStatus('confirmed')} />
@@ -601,7 +632,7 @@ export function PatternInspectorModal({
               />
               <button
                 type="submit"
-                disabled={saving || (isBiological && saveMode === 'existing' && !selectedSpeciesId)}
+                disabled={saving || !!saveSuccess || (isBiological && saveMode === 'existing' && !selectedSpeciesId)}
                 className="upload-btn"
                 style={{ padding: '7px 14px', fontSize: '12px', marginTop: 0 }}
               >

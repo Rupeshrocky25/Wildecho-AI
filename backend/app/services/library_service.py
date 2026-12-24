@@ -300,6 +300,16 @@ class LibraryService:
             meta = dict(pattern.extra_metadata or {})
             meta["folder_name"] = saved_folder_name
             meta["identification_status"] = identification_status
+            history = list(meta.get("identification_history", []))
+            history.append({
+                "action": "label_decision",
+                "human_label": label.strip(),
+                "identification_status": identification_status,
+                "verified_by": pattern.verified_by,
+                "timestamp": pattern.verified_at.isoformat() if pattern.verified_at else None,
+                "notes": notes,
+            })
+            meta["identification_history"] = history
             meta["transfer_record"] = {
                 "folder_name": saved_folder_name,
                 "transferred_to_species_id": target_species.id,
@@ -337,8 +347,10 @@ class LibraryService:
             "action": "identified_sound",
             "human_label": label.strip(),
             "sound_category": pattern.sound_category,
+            "identification_status": identification_status,
             "verified_by": verified_by,
             "timestamp": datetime.utcnow().isoformat(),
+            "notes": notes,
         })
         meta["identification_history"] = history
         pattern.extra_metadata = meta
