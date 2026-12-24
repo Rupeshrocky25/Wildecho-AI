@@ -63,3 +63,29 @@ def test_review_without_verified_reference_records_null():
     record = asyncio.run(service.review_label(3, 26, "confirm", 7))
     assert record["reference_label"] is None
     service.session.scalar.assert_not_awaited()
+
+def test_documented_example_matches_persisted_review_fields():
+    import json
+    from pathlib import Path
+    from datetime import datetime
+
+    example_path = Path(__file__).resolve().parents[2] / "docs" / "label-review-record.example.json"
+    example = json.loads(example_path.read_text(encoding="utf-8"))
+    service, pattern = make_review_service()
+    saved = asyncio.run(service.review_label(
+        3, 26, "correct", 7, corrected_label="Wind", reason="incorrect_label"
+    ))
+
+    # Exact field equality also excludes recording paths and location metadata.
+    assert set(example) == set(saved) == {
+        "review_id", "pattern_id", "clip_id", "action", "reference_label",
+        "previous_label", "label", "decision", "reviewer_id", "recorded_at", "reason",
+    }
+    UUID(example["review_id"])
+    assert datetime.fromisoformat(example["recorded_at"].replace("Z", "+00:00")).tzinfo
+    assert isinstance(example["clip_id"], int)
+    assert example["reference_label"]
+    assert example["action"] == "correct"
+    assert example["decision"] == "provisional"
+    assert example["reviewer_id"] > 0
+    assert pattern.extra_metadata["label_review_records"][-1] == saved
