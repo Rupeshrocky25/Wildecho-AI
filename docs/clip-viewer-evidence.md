@@ -2,7 +2,7 @@
 
 ## Controls
 
-Open a discovered sound folder in Pattern Inspector. The representative sample has Play and Pause controls. Each file entry shows its clip ID and a View spectrogram button. Selecting an entry or playing it updates the spectrogram for that segment.
+Open a discovered sound folder in Pattern Inspector. Each file entry shows its clip ID and an Open clip button. The selected clip panel keeps the ID visible and provides Play and Pause controls alongside its spectrogram. Opening or playing an entry updates the spectrogram for that segment.
 
 The viewer requests the segment spectrogram endpoint and renders either its PNG response or its normalized data. Time runs left to right and frequency increases upward. The clip list displays IDs and durations in place of recording filenames and source paths.
 
@@ -14,6 +14,6 @@ The viewer requests the segment spectrogram endpoint and renders either its PNG 
 
 ## Demonstration with a permitted clip
 
-Use a clip whose permission has been confirmed by the project owner. Open its sound folder, select View spectrogram, and verify the clip ID. Press Play and Pause and confirm the plot remains associated with the selected ID. Capture only the viewer area and exclude recording locations, filenames, paths and personal details.
+Use a clip whose permission has been confirmed by the project owner. Open its sound folder, select Open clip, and verify the clip ID. Press Play and Pause and confirm the plot remains associated with the selected ID. Capture only the viewer area and exclude recording locations, filenames, paths and personal details.
 
 Keep the approval reference in the appropriate private record. The local demonstration does not establish licensing or approval for any particular recording.

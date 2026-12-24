@@ -77,8 +77,10 @@ export function PatternInspectorModal({
 
   const [playingSegmentId, setPlayingSegmentId] = useState<number | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioSegmentRef = useRef<number | null>(null);
   const [selectedSegmentId, setSelectedSegmentId] = useState<number | null>(null);
-  useEffect(() => { setSelectedSegmentId(null); }, [patternId]);
+  const [playbackError, setPlaybackError] = useState('');
+  useEffect(() => { setSelectedSegmentId(null); setPlayingSegmentId(null); setPlaybackError(''); }, [patternId]);
 
   // Identification form state
   const [label, setLabel] = useState('');
@@ -203,22 +205,37 @@ export function PatternInspectorModal({
 
   if (!patternId) return null;
 
+  const openClip = (segmentId: number) => {
+    audioRef.current?.pause();
+    setPlayingSegmentId(null);
+    setPlaybackError('');
+    setSelectedSegmentId(segmentId);
+  };
+
   const togglePlaySegment = (segmentId: number) => {
     setSelectedSegmentId(segmentId);
+    setPlaybackError('');
     if (playingSegmentId === segmentId) {
       audioRef.current?.pause();
       setPlayingSegmentId(null);
       return;
     }
-    if (audioRef.current) {
-      audioRef.current.pause();
+    if (audioSegmentRef.current !== segmentId || !audioRef.current) {
+      audioRef.current?.pause();
+      audioRef.current = new Audio(api.analysis.getSegmentAudio(segmentId));
+      audioSegmentRef.current = segmentId;
     }
-    const player = new Audio(api.analysis.getSegmentAudio(segmentId));
-    player.onended = () => setPlayingSegmentId(null);
-    player.onerror = () => setPlayingSegmentId(null);
-    player.play().catch(console.error);
-    audioRef.current = player;
+    const player = audioRef.current;
+    const failed = () => {
+      if (audioRef.current === player) {
+        setPlayingSegmentId(null);
+        setPlaybackError('Clip playback unavailable.');
+      }
+    };
+    player.onended = () => { if (audioRef.current === player) setPlayingSegmentId(null); };
+    player.onerror = failed;
     setPlayingSegmentId(segmentId);
+    player.play().catch(failed);
   };
 
   const handleIdentifySubmit = async (e: React.FormEvent) => {
@@ -354,31 +371,21 @@ export function PatternInspectorModal({
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.15fr) minmax(0, 0.85fr)', gap: '12px', flex: 1, minHeight: 0, overflow: 'hidden' }}>
           {/* Left column: Sample player + Save form */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', minHeight: 0, overflowY: 'auto' }}>
-          {/* Representative Sample Player */}
-          {pattern?.representative_segment_id && (
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', background: '#0b1826', border: '1px solid #1b3a52', borderRadius: '10px', fontSize: '12px', flex: 'none' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Volume2 size={15} color="#54e9df" />
-                <div>
-                  <b>Representative Sample</b>
-                  <div style={{ fontSize: '10px', color: 'var(--muted)' }}>
-                    Preview for {pattern?.occurrences?.length || pattern?.occurrence_count || 1} file(s)
-                  </div>
-                </div>
+          {(selectedSegmentId || pattern?.representative_segment_id) && (() => {
+            const clipId = selectedSegmentId || pattern.representative_segment_id;
+            return <section aria-label="Selected clip viewer" style={{ display: 'grid', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', background: '#0b1826', borderRadius: 10 }}>
+                <strong>Open clip #{clipId}</strong>
+                <button type="button" className="listen-button" onClick={() => togglePlaySegment(clipId)}>
+                  {playingSegmentId === clipId ? <Pause size={12} /> : <Play size={12} />}
+                  {playingSegmentId === clipId ? 'Pause' : 'Play'}
+                </button>
               </div>
-              <button
-                type="button"
-                className="listen-button"
-                style={{ borderColor: '#54e9df', color: '#54e9df' }}
-                onClick={() => togglePlaySegment(pattern.representative_segment_id)}
-              >
-                {playingSegmentId === pattern.representative_segment_id ? <Pause size={12} /> : <Play size={12} />}
-                {playingSegmentId === pattern.representative_segment_id ? 'Pause' : 'Play'}
-              </button>
-            </div>
-          )}
-
-          {pattern?.representative_segment_id && <ClipSpectrogram key={selectedSegmentId || pattern.representative_segment_id} segmentId={selectedSegmentId || pattern.representative_segment_id} />}
+              {playbackError && <p role="alert">{playbackError}</p>}
+              <ClipSpectrogram key={clipId} segmentId={clipId} />
+              <small>Open only samples approved for your use.</small>
+            </section>;
+          })()}
 
           {/* Identification / Save Folder Form */}
           <form onSubmit={handleIdentifySubmit} style={{ background: '#0b1826', border: '1px solid #1b3a52', borderRadius: '10px', padding: '12px', display: 'grid', gap: '8px', alignContent: 'start' }}>
@@ -623,7 +630,7 @@ export function PatternInspectorModal({
                           </div>
                         </div>
                       </div>
-                      <button type="button" className="listen-button" onClick={() => setSelectedSegmentId(seg.id)}>View spectrogram</button>
+                      <button type="button" className="listen-button" onClick={() => openClip(seg.id)}>Open clip</button>
                       <span style={{ color: 'var(--muted)', whiteSpace: 'nowrap', fontSize: '10px' }}>
                         {Math.round((occ.similarity_score || 1) * 100)}%
                       </span>
