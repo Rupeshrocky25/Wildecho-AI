@@ -8,6 +8,7 @@ export interface LabelReviewRecord {
   pattern_id: number;
   clip_id: number;
   action: LabelReviewAction;
+  reference_label?: string | null;
   previous_label: string;
   label: string;
   decision: 'confirmed' | 'provisional';
@@ -71,6 +72,7 @@ export function LabelReviewPanel(props: Props) {
       <dt>Pattern ID</dt><dd>{record.pattern_id}</dd>
       <dt>Clip ID</dt><dd>{record.clip_id}</dd>
       <dt>Action</dt><dd>{record.action}</dd>
+      <dt>Reference label</dt><dd>{record.reference_label || 'Not available'}</dd>
       <dt>Previous label</dt><dd>{record.previous_label}</dd>
       <dt>Label</dt><dd>{record.label}</dd>
       <dt>Decision</dt><dd>{record.decision}</dd>

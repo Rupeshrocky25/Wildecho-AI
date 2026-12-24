@@ -398,6 +398,12 @@ class LibraryService:
             raise ValueError("Clip does not belong to this pattern")
         if not await self.session.get(User, reviewer_id):
             raise ValueError("Reviewer ID not found")
+        # Snapshot the linked verified reference name when one exists.
+        reference_label = None
+        if pattern.verified_species_id:
+            reference_label = await self.session.scalar(
+                select(Species.common_name).where(Species.id == pattern.verified_species_id)
+            )
         previous_label = pattern.human_label
         if not previous_label:
             raise ValueError("Save an initial label before reviewing it")
@@ -417,6 +423,7 @@ class LibraryService:
             "pattern_id": pattern.id,
             "clip_id": clip_id,
             "action": action,
+            "reference_label": reference_label,
             "previous_label": previous_label,
             "label": label,
             "decision": "confirmed" if action == "confirm" else "provisional",
