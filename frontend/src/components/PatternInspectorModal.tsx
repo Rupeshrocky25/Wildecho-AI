@@ -13,6 +13,55 @@ interface PatternInspectorModalProps {
   onIdentified: () => void;
 }
 
+function ClipSpectrogram({ segmentId }: { segmentId: number }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [imageUrl, setImageUrl] = useState('');
+  const [error, setError] = useState('');
+  useEffect(() => {
+    const controller = new AbortController();
+    let objectUrl = '';
+    setImageUrl('');
+    setError('');
+    const url = api.analysis.getSegmentAudio(segmentId).replace(/\/audio$/, '/spectrogram');
+    fetch(url, { signal: controller.signal }).then(async response => {
+      if (!response.ok) throw new Error('Spectrogram unavailable');
+      if (response.headers.get('content-type')?.includes('image/')) {
+        const blob = await response.blob();
+        if (controller.signal.aborted) return;
+        objectUrl = URL.createObjectURL(blob);
+        setImageUrl(objectUrl);
+        return;
+      }
+      const { data } = await response.json();
+      if (controller.signal.aborted || !Array.isArray(data) || !data.length || !data[0]?.length) return;
+      const context = canvas.current?.getContext('2d');
+      if (!context) return;
+      const height = data.length, width = data[0].length;
+      const pixels = context.createImageData(width, height);
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const v = Math.max(0, Math.min(1, Number(data[height - 1 - y][x]) || 0));
+          const i = (y * width + x) * 4;
+          pixels.data[i] = Math.round(255 * v);
+          pixels.data[i + 1] = Math.round(220 * v * v);
+          pixels.data[i + 2] = Math.round(75 + 100 * (1 - v));
+          pixels.data[i + 3] = 255;
+        }
+      }
+      if (canvas.current) { canvas.current.width = width; canvas.current.height = height; }
+      context.putImageData(pixels, 0, 0);
+    }).catch(() => { if (!controller.signal.aborted) setError('Spectrogram unavailable'); });
+    return () => { controller.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl); };
+  }, [segmentId]);
+  return <div style={{ background: '#0b1826', padding: '8px 12px', borderRadius: 10, flex: 'none' }}>
+    <strong>Clip #{segmentId} · Spectrogram</strong>
+    {error ? <p>{error}</p> : imageUrl
+      ? <img src={imageUrl} alt={`Spectrogram for clip ${segmentId}`} style={{ width: '100%', maxHeight: 150, objectFit: 'contain' }} />
+      : <canvas ref={canvas} aria-label={`Spectrogram for clip ${segmentId}`} style={{ display: 'block', width: '100%', height: 110, imageRendering: 'pixelated' }} />}
+    <small>Time → · Frequency ↑</small>
+  </div>;
+}
+
 export function PatternInspectorModal({
   patternId,
   initialMode = 'inspect',
@@ -28,6 +77,8 @@ export function PatternInspectorModal({
 
   const [playingSegmentId, setPlayingSegmentId] = useState<number | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [selectedSegmentId, setSelectedSegmentId] = useState<number | null>(null);
+  useEffect(() => { setSelectedSegmentId(null); }, [patternId]);
 
   // Identification form state
   const [label, setLabel] = useState('');
@@ -153,6 +204,7 @@ export function PatternInspectorModal({
   if (!patternId) return null;
 
   const togglePlaySegment = (segmentId: number) => {
+    setSelectedSegmentId(segmentId);
     if (playingSegmentId === segmentId) {
       audioRef.current?.pause();
       setPlayingSegmentId(null);
@@ -301,7 +353,7 @@ export function PatternInspectorModal({
           {/* Two-column compact fit-screen body */}
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.15fr) minmax(0, 0.85fr)', gap: '12px', flex: 1, minHeight: 0, overflow: 'hidden' }}>
           {/* Left column: Sample player + Save form */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', minHeight: 0, overflow: 'hidden' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', minHeight: 0, overflowY: 'auto' }}>
           {/* Representative Sample Player */}
           {pattern?.representative_segment_id && (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', background: '#0b1826', border: '1px solid #1b3a52', borderRadius: '10px', fontSize: '12px', flex: 'none' }}>
@@ -325,6 +377,8 @@ export function PatternInspectorModal({
               </button>
             </div>
           )}
+
+          {pattern?.representative_segment_id && <ClipSpectrogram key={selectedSegmentId || pattern.representative_segment_id} segmentId={selectedSegmentId || pattern.representative_segment_id} />}
 
           {/* Identification / Save Folder Form */}
           <form onSubmit={handleIdentifySubmit} style={{ background: '#0b1826', border: '1px solid #1b3a52', borderRadius: '10px', padding: '12px', display: 'grid', gap: '8px', alignContent: 'start' }}>
@@ -548,8 +602,7 @@ export function PatternInspectorModal({
                   const seg = occ.audio_segment;
                   if (!seg) return null;
                   const isPlaying = playingSegmentId === seg.id;
-                  const clipName = seg.file_path ? seg.file_path.split(/[\\/]/).pop() : `clip_${String(idx + 1).padStart(3, '0')}.wav`;
-                  const sourceName = seg.recording_filename || `Recording #${seg.recording_id}`;
+                  const clipName = `Clip #${seg.id}`;
                   return (
                     <div key={occ.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', padding: '6px 8px', background: '#07121c', borderRadius: '6px', fontSize: '10.5px' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
@@ -566,10 +619,11 @@ export function PatternInspectorModal({
                             {clipName}
                           </div>
                           <div style={{ color: 'var(--muted)', fontSize: '9.5px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            {sourceName} · {formatTime(seg.start_time_seconds)} → {formatTime(seg.end_time_seconds)} ({seg.duration_seconds?.toFixed(2)}s)
+                            {seg.duration_seconds?.toFixed(2)}s
                           </div>
                         </div>
                       </div>
+                      <button type="button" className="listen-button" onClick={() => setSelectedSegmentId(seg.id)}>View spectrogram</button>
                       <span style={{ color: 'var(--muted)', whiteSpace: 'nowrap', fontSize: '10px' }}>
                         {Math.round((occ.similarity_score || 1) * 100)}%
                       </span>
