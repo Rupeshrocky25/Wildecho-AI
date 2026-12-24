@@ -55,7 +55,7 @@ function ClipSpectrogram({ segmentId }: { segmentId: number }) {
     return () => { controller.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [segmentId]);
   return <div style={{ background: '#0b1826', padding: '8px 12px', borderRadius: 10, flex: 'none' }}>
-    <strong>Clip #{segmentId} · Spectrogram</strong>
+    <strong>Spectrogram for clip ID {segmentId}</strong>
     {error ? <p>{error}</p> : imageUrl
       ? <img src={imageUrl} alt={`Spectrogram for clip ${segmentId}`} style={{ width: '100%', maxHeight: 150, objectFit: 'contain' }} />
       : <canvas ref={canvas} aria-label={`Spectrogram for clip ${segmentId}`} style={{ display: 'block', width: '100%', height: 110, imageRendering: 'pixelated' }} />}
@@ -394,7 +394,10 @@ export function PatternInspectorModal({
             const clipId = activeClipId;
             return <section aria-label="Selected clip viewer" style={{ display: 'grid', gap: 8 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', background: '#0b1826', borderRadius: 10 }}>
-                <strong>Open clip #{clipId}</strong>
+                <strong>Selected clip</strong>
+                <span aria-label="Selected clip identifier" style={{ display: 'inline-block', padding: '4px 9px', border: '1px solid #54e9df', borderRadius: 6, color: '#54e9df', fontFamily: 'monospace', fontWeight: 700 }}>
+                  Clip ID: {clipId}
+                </span>
                 <button type="button" className="listen-button" onClick={() => togglePlaySegment(clipId)}>
                   {playingSegmentId === clipId ? <Pause size={12} /> : <Play size={12} />}
                   {playingSegmentId === clipId ? 'Pause' : 'Play'}
@@ -631,7 +634,7 @@ export function PatternInspectorModal({
                   const seg = occ.audio_segment;
                   if (!seg) return null;
                   const isPlaying = playingSegmentId === seg.id;
-                  const clipName = `Clip #${seg.id}`;
+                  const clipName = `Clip ID: ${seg.id}`;
                   return (
                     <div key={occ.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', padding: '6px 8px', background: '#07121c', borderRadius: '6px', fontSize: '10.5px' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
