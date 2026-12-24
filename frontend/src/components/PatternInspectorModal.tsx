@@ -4,6 +4,7 @@ import {
   AudioLines, Sparkles, AlertCircle, Layers, FolderOpen, FileAudio, Trash2
 } from 'lucide-react';
 import { api } from '../services/api';
+import { permittedSampleIds } from '../permittedSamples';
 import { useSpecies } from '../contexts/SpeciesContext';
 
 interface PatternInspectorModalProps {
@@ -205,7 +206,23 @@ export function PatternInspectorModal({
 
   if (!patternId) return null;
 
+  const permittedOccurrences = (pattern?.occurrences || []).filter(
+    (occ: any) => permittedSampleIds.has(occ.audio_segment?.id)
+  );
+  const availableClipIds = new Set<number>(
+    permittedOccurrences.map((occ: any) => occ.audio_segment.id)
+  );
+  const representativeId = pattern?.representative_segment_id;
+  if (permittedSampleIds.has(representativeId)) availableClipIds.add(representativeId);
+  const folderFullyPermitted = availableClipIds.size > 0
+    && (pattern?.occurrences || []).length === permittedOccurrences.length
+    && (!representativeId || permittedSampleIds.has(representativeId));
+  const activeClipId = selectedSegmentId && availableClipIds.has(selectedSegmentId)
+    ? selectedSegmentId
+    : availableClipIds.values().next().value;
+
   const openClip = (segmentId: number) => {
+    if (!availableClipIds.has(segmentId)) return;
     audioRef.current?.pause();
     setPlayingSegmentId(null);
     setPlaybackError('');
@@ -213,6 +230,7 @@ export function PatternInspectorModal({
   };
 
   const togglePlaySegment = (segmentId: number) => {
+    if (!availableClipIds.has(segmentId)) return;
     setSelectedSegmentId(segmentId);
     setPlaybackError('');
     if (playingSegmentId === segmentId) {
@@ -240,6 +258,7 @@ export function PatternInspectorModal({
 
   const handleIdentifySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!folderFullyPermitted) return;
     const isAddingToExisting = isBiological && saveMode === 'existing';
     const chosenSpecies = isAddingToExisting && selectedSpeciesId
       ? species.find(s => s.id === Number(selectedSpeciesId))
@@ -304,7 +323,7 @@ export function PatternInspectorModal({
               <FolderOpen size={20} />
             </div>
             <div>
-              <h2 style={{ fontSize: '16px', margin: 0 }}>{pattern?.human_label || pattern?.name || `Sound Folder #${patternId}`}</h2>
+              <h2 style={{ fontSize: '16px', margin: 0 }}>{`Sound Folder #${patternId}`}</h2>
               <p style={{ fontSize: '11px', margin: 0 }}>
                 {pattern?.is_unique ? '1 audio file (unique sound)' : `${pattern?.occurrences?.length || pattern?.occurrence_count || 0} audio files in this folder`}
                 {pattern?.avg_spectral_centroid ? ` · ${Math.round(pattern.avg_spectral_centroid)} Hz centroid` : ''}
@@ -343,7 +362,7 @@ export function PatternInspectorModal({
           )}
 
           {/* Suggested / Auto-Matched Species Banner */}
-          {(pattern?.candidate_species_id || pattern?.metadata?.auto_matched) && pattern?.status !== 'verified' && (
+          {folderFullyPermitted && (pattern?.candidate_species_id || pattern?.metadata?.auto_matched) && pattern?.status !== 'verified' && (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap', padding: '10px 12px', borderRadius: '8px', background: pattern?.metadata?.auto_matched ? 'rgba(13,226,162,0.1)' : 'rgba(255,169,39,0.12)', border: `1px solid ${pattern?.metadata?.auto_matched ? '#0de2a2' : '#ffa927'}`, fontSize: '12px' }}>
               <div>
                 <strong>
@@ -371,8 +390,8 @@ export function PatternInspectorModal({
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.15fr) minmax(0, 0.85fr)', gap: '12px', flex: 1, minHeight: 0, overflow: 'hidden' }}>
           {/* Left column: Sample player + Save form */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', minHeight: 0, overflowY: 'auto' }}>
-          {(selectedSegmentId || pattern?.representative_segment_id) && (() => {
-            const clipId = selectedSegmentId || pattern.representative_segment_id;
+          {activeClipId && (() => {
+            const clipId = activeClipId;
             return <section aria-label="Selected clip viewer" style={{ display: 'grid', gap: 8 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', background: '#0b1826', borderRadius: 10 }}>
                 <strong>Open clip #{clipId}</strong>
@@ -387,8 +406,10 @@ export function PatternInspectorModal({
             </section>;
           })()}
 
+          {pattern && !activeClipId && <p role="status">No approved clips are configured for this folder.</p>}
+
           {/* Identification / Save Folder Form */}
-          <form onSubmit={handleIdentifySubmit} style={{ background: '#0b1826', border: '1px solid #1b3a52', borderRadius: '10px', padding: '12px', display: 'grid', gap: '8px', alignContent: 'start' }}>
+          {folderFullyPermitted && <form onSubmit={handleIdentifySubmit} style={{ background: '#0b1826', border: '1px solid #1b3a52', borderRadius: '10px', padding: '12px', display: 'grid', gap: '8px', alignContent: 'start' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <strong style={{ fontSize: '13px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <Tag size={14} /> Name & Save Entire Folder to Species Library
@@ -593,19 +614,20 @@ export function PatternInspectorModal({
             <div style={{ fontSize: '10.5px', color: 'var(--muted)' }}>
               All audio files, timestamps, and embeddings move together and leave active Sound Discovery.
             </div>
-          </form>
+          </form>}
+          {pattern && !folderFullyPermitted && <p role="status">Folder actions require all clips to be approved.</p>}
           </div>
 
           {/* Right column: Folder Contents + Compact Source Info */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', minHeight: 0, overflow: 'hidden' }}>
           {/* Folder Contents: Individual Audio Files */}
-          {pattern?.occurrences && pattern.occurrences.length > 0 && (
+          {permittedOccurrences.length > 0 && (
             <div style={{ background: '#0b1826', border: '1px solid #1b3a52', borderRadius: '10px', padding: '10px', display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, overflow: 'hidden' }}>
               <strong style={{ fontSize: '12px', display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px', flex: 'none' }}>
-                <FileAudio size={14} color="#54e9df" /> Files in this Folder ({pattern.occurrences.length})
+                <FileAudio size={14} color="#54e9df" /> Approved clips ({permittedOccurrences.length})
               </strong>
-              <div style={{ display: 'grid', gap: '5px', flex: 1, minHeight: 0, overflowY: pattern.occurrences.length > 4 ? 'auto' : 'hidden', alignContent: 'start' }}>
-                {pattern.occurrences.map((occ: any, idx: number) => {
+              <div style={{ display: 'grid', gap: '5px', flex: 1, minHeight: 0, overflowY: 'auto', alignContent: 'start' }}>
+                {permittedOccurrences.map((occ: any) => {
                   const seg = occ.audio_segment;
                   if (!seg) return null;
                   const isPlaying = playingSegmentId === seg.id;
