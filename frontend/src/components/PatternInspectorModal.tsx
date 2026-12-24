@@ -495,7 +495,7 @@ export function PatternInspectorModal({
                 <dt>Recorded time</dt><dd>{savedReview.timestamp || 'Not recorded'}</dd>
               </dl>
             ) : <p style={{ fontSize: 12 }}>No saved review record available.</p>}
-            {savedReview && activeClipId && (
+            {pattern?.human_label && activeClipId && (
               <div style={{ display: 'grid', gap: 8, marginTop: 10 }}>
                 <div style={{ display: 'flex', gap: 8 }}>
                   <button type="button" className="listen-button" onClick={() => { setReviewAction('confirm'); setReviewMessage(''); }}>Confirm label</button>
