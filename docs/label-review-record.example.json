@@ -1,0 +1,12 @@
+{
+  "review_id": "119000c7-6f52-401b-971a-ef5dee17d538",
+  "pattern_id": 3,
+  "clip_id": 26,
+  "action": "correct",
+  "previous_label": "Rain",
+  "label": "Wind",
+  "decision": "provisional",
+  "reviewer_id": 7,
+  "recorded_at": "2026-12-24T15:01:09.561239Z",
+  "reason": "incorrect_label"
+}

@@ -1,6 +1,7 @@
 import logging
-from typing import List, Optional
+from typing import List, Optional, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.base import get_session
@@ -10,6 +11,30 @@ from app.schemas.audio_segment import AcousticPatternResponse
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+
+class LabelReviewRequest(BaseModel):
+    clip_id: int = Field(gt=0)
+    reviewer_id: int = Field(gt=0)
+    action: Literal["confirm", "correct"]
+    corrected_label: Optional[str] = Field(default=None, max_length=255)
+    reason: Optional[Literal["listened", "incorrect_label", "uncertain"]] = None
+
+
+@router.post("/patterns/{pattern_id}/label-reviews")
+async def save_label_review(
+    pattern_id: int,
+    request: LabelReviewRequest,
+    session: AsyncSession = Depends(get_session),
+):
+    service = LibraryService(session)
+    try:
+        return await service.review_label(
+            pattern_id, request.clip_id, request.action, request.reviewer_id,
+            request.corrected_label, request.reason,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @router.get("/stats")

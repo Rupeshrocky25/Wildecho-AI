@@ -377,6 +377,65 @@ class LibraryService:
             "reference_created": False,
         }
 
+    async def review_label(self, pattern_id: int, clip_id: int, action: str,
+                           reviewer_id: int, corrected_label: Optional[str] = None,
+                           reason: Optional[str] = None) -> Dict[str, Any]:
+        """Record a confirmation or a provisional label correction."""
+        from app.models.user import User
+
+        result = await self.session.execute(
+            select(AcousticPattern)
+            .options(selectinload(AcousticPattern.occurrences))
+            .where(AcousticPattern.id == pattern_id)
+        )
+        pattern = result.scalar_one_or_none()
+        if not pattern:
+            raise ValueError("Pattern not found")
+        clip_ids = {occ.audio_segment_id for occ in pattern.occurrences}
+        if pattern.representative_segment_id:
+            clip_ids.add(pattern.representative_segment_id)
+        if clip_id not in clip_ids:
+            raise ValueError("Clip does not belong to this pattern")
+        if not await self.session.get(User, reviewer_id):
+            raise ValueError("Reviewer ID not found")
+        previous_label = pattern.human_label
+        if not previous_label:
+            raise ValueError("Save an initial label before reviewing it")
+        if action not in ("confirm", "correct"):
+            raise ValueError("Unknown review action")
+        label = previous_label if action == "confirm" else (corrected_label or "").strip()
+        if not label or len(label) > 255:
+            raise ValueError("A label of 1 to 255 characters is required")
+        if action == "correct" and label == previous_label:
+            raise ValueError("Enter a different label for a correction")
+        if reason not in (None, "listened", "incorrect_label", "uncertain"):
+            raise ValueError("Unknown review reason")
+
+        now = datetime.utcnow()
+        record = {
+            "review_id": str(uuid.uuid4()),
+            "pattern_id": pattern.id,
+            "clip_id": clip_id,
+            "action": action,
+            "previous_label": previous_label,
+            "label": label,
+            "decision": "confirmed" if action == "confirm" else "provisional",
+            "reviewer_id": reviewer_id,
+            "recorded_at": now.isoformat() + "Z",
+            "reason": reason,
+        }
+        meta = dict(pattern.extra_metadata or {})
+        records = list(meta.get("label_review_records", []))
+        records.append(record)
+        meta["label_review_records"] = records
+        meta["identification_status"] = record["decision"]
+        pattern.extra_metadata = meta
+        pattern.human_label = label
+        pattern.updated_at = now
+        # A label correction does not reassign the linked species or recordings.
+        await self.session.commit()
+        return record
+
     async def split_pattern(
         self,
         pattern_id: int,

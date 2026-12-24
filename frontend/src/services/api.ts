@@ -308,6 +308,16 @@ export const api = {
     },
     searchSimilarPattern: (patternId: number, k = 10, threshold = 0.65) =>
       request<any[]>(`/library/patterns/${patternId}/similar?k=${k}&threshold=${threshold}`),
+    reviewLabel: (patternId: number, review: {
+      clip_id: number;
+      reviewer_id: number;
+      action: 'confirm' | 'correct';
+      corrected_label?: string;
+      reason?: 'listened' | 'incorrect_label' | 'uncertain';
+    }) => request<any>(`/library/patterns/${patternId}/label-reviews`, {
+      method: 'POST',
+      body: JSON.stringify(review),
+    }),
     confirmMatch: (patternId: number, speciesId?: number, callTypeId?: number, notes?: string) => {
       const search = new URLSearchParams();
       if (speciesId) search.set('species_id', String(speciesId));

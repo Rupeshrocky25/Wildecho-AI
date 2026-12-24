@@ -81,7 +81,15 @@ export function PatternInspectorModal({
   const audioSegmentRef = useRef<number | null>(null);
   const [selectedSegmentId, setSelectedSegmentId] = useState<number | null>(null);
   const [playbackError, setPlaybackError] = useState('');
-  useEffect(() => { setSelectedSegmentId(null); setPlayingSegmentId(null); setPlaybackError(''); }, [patternId]);
+  const [reviewAction, setReviewAction] = useState<'confirm' | 'correct' | null>(null);
+  const [reviewerId, setReviewerId] = useState('');
+  const [correctedLabel, setCorrectedLabel] = useState('');
+  const [reviewReason, setReviewReason] = useState<'' | 'listened' | 'incorrect_label' | 'uncertain'>('');
+  const [reviewMessage, setReviewMessage] = useState('');
+  useEffect(() => {
+    setSelectedSegmentId(null); setPlayingSegmentId(null); setPlaybackError('');
+    setReviewAction(null); setCorrectedLabel(''); setReviewReason(''); setReviewMessage('');
+  }, [patternId]);
 
   // Identification form state
   const [label, setLabel] = useState('');
@@ -234,6 +242,40 @@ export function PatternInspectorModal({
     timestamp: pattern.verified_at,
     identification_status: pattern.metadata?.identification_status,
   } : null);
+  const labelReviews = Array.isArray(pattern?.metadata?.label_review_records)
+    ? pattern.metadata.label_review_records : [];
+  const latestLabelReview = labelReviews[labelReviews.length - 1];
+
+  const submitLabelReview = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!patternId || !activeClipId || !reviewAction) return;
+    const id = Number(reviewerId);
+    if (!Number.isSafeInteger(id) || id < 1) {
+      setReviewMessage('Enter a valid reviewer ID.');
+      return;
+    }
+    setSaving(true);
+    setReviewMessage('');
+    try {
+      await api.library.reviewLabel(patternId, {
+        clip_id: activeClipId, reviewer_id: id, action: reviewAction,
+        corrected_label: reviewAction === 'correct' ? correctedLabel.trim() : undefined,
+        reason: reviewReason || undefined,
+      });
+      setReviewAction(null);
+      setReviewMessage('Review saved.');
+      try {
+        setPattern(await api.analysis.getPattern(patternId));
+        onIdentified();
+      } catch {
+        setReviewMessage('Review saved. Reopen the folder to reload it.');
+      }
+    } catch (e: any) {
+      setReviewMessage(e?.message || 'Could not save review.');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const openClip = (segmentId: number) => {
     if (!availableClipIds.has(segmentId)) return;
@@ -432,7 +474,20 @@ export function PatternInspectorModal({
 
           <section aria-label="Saved review record" style={{ background: '#0b1826', border: '1px solid #1b3a52', borderRadius: 10, padding: 12 }}>
             <strong>Saved review record</strong>
-            {savedReview ? (
+            {latestLabelReview ? (
+              <dl style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '5px 12px', fontSize: 12, marginBottom: 0, overflowWrap: 'anywhere' }}>
+                <dt>Review ID</dt><dd>{latestLabelReview.review_id}</dd>
+                <dt>Pattern ID</dt><dd>{latestLabelReview.pattern_id}</dd>
+                <dt>Clip ID</dt><dd>{latestLabelReview.clip_id}</dd>
+                <dt>Action</dt><dd>{latestLabelReview.action}</dd>
+                <dt>Previous label</dt><dd>{latestLabelReview.previous_label || 'Not recorded'}</dd>
+                <dt>Label</dt><dd>{latestLabelReview.label}</dd>
+                <dt>Decision</dt><dd>{latestLabelReview.decision}</dd>
+                <dt>Reviewer ID</dt><dd>{latestLabelReview.reviewer_id}</dd>
+                <dt>Recorded time</dt><dd>{latestLabelReview.recorded_at}</dd>
+                <dt>Reason</dt><dd>{latestLabelReview.reason || 'Not provided'}</dd>
+              </dl>
+            ) : savedReview ? (
               <dl style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '5px 12px', fontSize: 12, marginBottom: 0 }}>
                 <dt>Label</dt><dd>{savedReview.human_label || savedReview.species_name || 'Not recorded'}</dd>
                 <dt>Decision</dt><dd>{savedReview.identification_status || 'Not recorded'}</dd>
@@ -440,6 +495,29 @@ export function PatternInspectorModal({
                 <dt>Recorded time</dt><dd>{savedReview.timestamp || 'Not recorded'}</dd>
               </dl>
             ) : <p style={{ fontSize: 12 }}>No saved review record available.</p>}
+            {savedReview && activeClipId && (
+              <div style={{ display: 'grid', gap: 8, marginTop: 10 }}>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button type="button" className="listen-button" onClick={() => { setReviewAction('confirm'); setReviewMessage(''); }}>Confirm label</button>
+                  <button type="button" className="listen-button" onClick={() => { setReviewAction('correct'); setCorrectedLabel(''); setReviewMessage(''); }}>Correct label</button>
+                </div>
+                {reviewAction && <form onSubmit={submitLabelReview} style={{ display: 'grid', gap: 6 }}>
+                  <label>Reviewer ID <input type="number" min="1" required value={reviewerId} onChange={e => setReviewerId(e.target.value)} /></label>
+                  {reviewAction === 'correct' && <label>Corrected label <input required maxLength={255} value={correctedLabel} onChange={e => setCorrectedLabel(e.target.value)} /></label>}
+                  <label>Reason
+                    <select value={reviewReason} onChange={e => setReviewReason(e.target.value as typeof reviewReason)}>
+                      <option value="">Not provided</option>
+                      <option value="listened">Listened to clip</option>
+                      <option value="incorrect_label">Incorrect label</option>
+                      <option value="uncertain">Uncertain</option>
+                    </select>
+                  </label>
+                  <button type="submit" className="listen-button" disabled={saving}>{reviewAction === 'confirm' ? 'Save confirmation' : 'Save correction'}</button>
+                  {reviewAction === 'correct' && <small>Corrections are provisional labels. Species links remain unchanged.</small>}
+                </form>}
+                {reviewMessage && <p role="status">{reviewMessage}</p>}
+              </div>
+            )}
           </section>
 
           {/* Identification / Save Folder Form */}
