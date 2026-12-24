@@ -1,6 +1,6 @@
 # Confirming and correcting labels
 
-Open an approved clip in Pattern Inspector. The saved review panel offers
+Open a labeled pattern and a permitted clip in Pattern Inspector. The [LabelReviewPanel](../frontend/src/components/LabelReviewPanel.tsx) renders the controls and all ten saved fields. The saved review panel offers
 **Confirm label** and **Correct label**. Enter the reviewer ID and optionally
 select a reason. A correction requires a different label and is recorded as
 provisional. It leaves the linked species and recordings unchanged.

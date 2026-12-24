@@ -4,6 +4,7 @@ import {
   AudioLines, Sparkles, AlertCircle, Layers, FolderOpen, FileAudio, Trash2
 } from 'lucide-react';
 import { api } from '../services/api';
+import { LabelReviewPanel } from './LabelReviewPanel';
 import { permittedSampleIds } from '../permittedSamples';
 import { useSpecies } from '../contexts/SpeciesContext';
 
@@ -472,54 +473,21 @@ export function PatternInspectorModal({
 
           {pattern && !activeClipId && <p role="status">No approved clips are configured for this folder.</p>}
 
-          <section aria-label="Saved review record" style={{ background: '#0b1826', border: '1px solid #1b3a52', borderRadius: 10, padding: 12 }}>
-            <strong>Saved review record</strong>
-            {latestLabelReview ? (
-              <dl style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '5px 12px', fontSize: 12, marginBottom: 0, overflowWrap: 'anywhere' }}>
-                <dt>Review ID</dt><dd>{latestLabelReview.review_id}</dd>
-                <dt>Pattern ID</dt><dd>{latestLabelReview.pattern_id}</dd>
-                <dt>Clip ID</dt><dd>{latestLabelReview.clip_id}</dd>
-                <dt>Action</dt><dd>{latestLabelReview.action}</dd>
-                <dt>Previous label</dt><dd>{latestLabelReview.previous_label || 'Not recorded'}</dd>
-                <dt>Label</dt><dd>{latestLabelReview.label}</dd>
-                <dt>Decision</dt><dd>{latestLabelReview.decision}</dd>
-                <dt>Reviewer ID</dt><dd>{latestLabelReview.reviewer_id}</dd>
-                <dt>Recorded time</dt><dd>{latestLabelReview.recorded_at}</dd>
-                <dt>Reason</dt><dd>{latestLabelReview.reason || 'Not provided'}</dd>
-              </dl>
-            ) : savedReview ? (
-              <dl style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '5px 12px', fontSize: 12, marginBottom: 0 }}>
-                <dt>Label</dt><dd>{savedReview.human_label || savedReview.species_name || 'Not recorded'}</dd>
-                <dt>Decision</dt><dd>{savedReview.identification_status || 'Not recorded'}</dd>
-                <dt>Verifier ID</dt><dd>{savedReview.verified_by ?? 'Not recorded'}</dd>
-                <dt>Recorded time</dt><dd>{savedReview.timestamp || 'Not recorded'}</dd>
-              </dl>
-            ) : <p style={{ fontSize: 12 }}>No saved review record available.</p>}
-            {pattern?.human_label && activeClipId && (
-              <div style={{ display: 'grid', gap: 8, marginTop: 10 }}>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button type="button" className="listen-button" onClick={() => { setReviewAction('confirm'); setReviewMessage(''); }}>Confirm label</button>
-                  <button type="button" className="listen-button" onClick={() => { setReviewAction('correct'); setCorrectedLabel(''); setReviewMessage(''); }}>Correct label</button>
-                </div>
-                {reviewAction && <form onSubmit={submitLabelReview} style={{ display: 'grid', gap: 6 }}>
-                  <label>Reviewer ID <input type="number" min="1" required value={reviewerId} onChange={e => setReviewerId(e.target.value)} /></label>
-                  {reviewAction === 'correct' && <label>Corrected label <input required maxLength={255} value={correctedLabel} onChange={e => setCorrectedLabel(e.target.value)} /></label>}
-                  <label>Reason
-                    <select value={reviewReason} onChange={e => setReviewReason(e.target.value as typeof reviewReason)}>
-                      <option value="">Not provided</option>
-                      <option value="listened">Listened to clip</option>
-                      <option value="incorrect_label">Incorrect label</option>
-                      <option value="uncertain">Uncertain</option>
-                    </select>
-                  </label>
-                  <button type="submit" className="listen-button" disabled={saving}>{reviewAction === 'confirm' ? 'Save confirmation' : 'Save correction'}</button>
-                  {reviewAction === 'correct' && <small>Corrections are provisional labels. Species links remain unchanged.</small>}
-                </form>}
-                {reviewMessage && <p role="status">{reviewMessage}</p>}
-              </div>
-            )}
-          </section>
-
+          <LabelReviewPanel
+            record={latestLabelReview}
+            legacyReview={savedReview}
+            canReview={Boolean(pattern?.human_label && activeClipId)}
+            action={reviewAction}
+            onAction={action => {
+              setReviewAction(action);
+              setCorrectedLabel('');
+              setReviewMessage('');
+            }}
+            reviewerId={reviewerId} onReviewerId={setReviewerId}
+            correctedLabel={correctedLabel} onCorrectedLabel={setCorrectedLabel}
+            reason={reviewReason} onReason={setReviewReason}
+            onSubmit={submitLabelReview} saving={saving} message={reviewMessage}
+          />
           {/* Identification / Save Folder Form */}
           {folderFullyPermitted && <form onSubmit={handleIdentifySubmit} style={{ background: '#0b1826', border: '1px solid #1b3a52', borderRadius: '10px', padding: '12px', display: 'grid', gap: '8px', alignContent: 'start' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
