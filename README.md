@@ -1,5 +1,47 @@
 # WildEcho AI
 
+## Label reviewer controls and saved record
+
+Open a labeled pattern in Pattern Inspector and select a permitted clip.
+The [LabelReviewPanel](frontend/src/components/LabelReviewPanel.tsx) shows
+**Confirm label** and **Correct label**. Enter the reviewer ID, optionally
+choose a reason, then save. Corrections require a different label and are
+recorded as provisional.
+
+The panel displays the complete record returned after saving and reloading.
+The [library service](backend/app/services/library_service.py) persists the
+record in `label_review_records`. The example below uses synthetic IDs from
+a mocked session and represents a correction.
+~~~json
+{
+  "review_id": "119000c7-6f52-401b-971a-ef5dee17d538",
+  "pattern_id": 3,
+  "clip_id": 26,
+  "action": "correct",
+  "reference_label": "Indian Flying Fox",
+  "previous_label": "Unknown call",
+  "label": "Indian Flying Fox",
+  "decision": "provisional",
+  "reviewer_id": 7,
+  "recorded_at": "2026-12-25T03:10:00Z",
+  "reason": "incorrect_label",
+  "provenance": {
+    "sample_clip_id": "WSA-AUD-0003",
+    "source": "xeno-canto XC825550 (location redacted)",
+    "credit": "Recordist as listed on xeno-canto XC825550",
+    "permission_basis": "Creative Commons BY-NC-ND 4.0, checked on the source page 24 Dec 2026",
+    "reference_label_source": "xeno-canto species label; call type uncertain",
+    "handling_restrictions": "Non-commercial use with credit; do not share edited or trimmed copies",
+    "sample_type": "real",
+    "scope_confirmation": "Team reports CWS online call, 18 Dec 2026: species in scope, internet datasets may be used",
+    "workspace_approval": "Team reports approval on 18 Dec 2026 by CWS Senior Program Manager, Fundraising and Partnership"
+  }
+}
+~~~
+
+Recording filenames and locations are excluded. Reviewer IDs are entered by the reviewer and checked for existence. See the [review workflow and test notes](docs/label-review-actions.md) for details.
+
+
 **Complete Local Wildlife Acoustic Monitoring, Species Recognition & Dynamic Sound Library Platform**
 
 WildEcho AI is a production-ready, locally-deployed wildlife acoustic monitoring system. It receives audio from multiple Raspberry Pi-based recording devices, processes recordings in real-time, identifies wildlife sounds using local ML models, maintains a continuously growing sound library, and provides researchers with a comprehensive dashboard for monitoring and analysis.
