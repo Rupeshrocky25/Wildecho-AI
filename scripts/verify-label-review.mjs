@@ -13,6 +13,17 @@ const fields = [
 ];
 
 assert.deepEqual(Object.keys(example).sort(), [...fields].sort());
+const provenanceFields = [
+  'sample_clip_id', 'source', 'credit', 'permission_basis',
+  'reference_label_source', 'handling_restrictions', 'sample_type',
+  'scope_confirmation', 'workspace_approval',
+];
+// Check the nested record too, so extra location or filename fields fail verification.
+assert.deepEqual(Object.keys(example.provenance).sort(), [...provenanceFields].sort());
+for (const field of provenanceFields) {
+  assert.ok(typeof example.provenance[field] === 'string' && example.provenance[field].length > 0,
+    'Missing provenance value: ' + field);
+}
 assert.match(example.review_id, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
 assert.ok(Number.isSafeInteger(example.clip_id) && example.clip_id > 0);
 assert.ok(example.reference_label === null || typeof example.reference_label === 'string');
@@ -45,13 +56,16 @@ const report = [
   'The example contains exactly these 12 fields:',
   fields.map(field => '- ' + field).join('\n'),
   '',
+  'The provenance object contains exactly these fields:',
+  provenanceFields.map(field => '- ' + field).join('\n'),
+  '',
   'Checks performed:',
   '- Parsed the example JSON and checked field names and key value types.',
   '- Compared the example field names with the backend record definition.',
   '- Checked for the record append, metadata assignment and commit call.',
   '- Checked that the reviewer panel references every field and offers Confirm label and Correct label.',
   '- Checked that the README lists every field.',
-  '- The exact field allowlist excludes location and filename fields.',
+  '- The exact top-level and nested field allowlists exclude location, coordinate, filename and path fields.',
   '',
   'The example is synthetic. These are source and example checks. They do not verify a live database transaction or a browser session.',
   '',
