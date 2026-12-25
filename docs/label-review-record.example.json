@@ -3,11 +3,22 @@
   "pattern_id": 3,
   "clip_id": 26,
   "action": "correct",
-  "reference_label": "Indian Peafowl",
-  "previous_label": "Asian Koel",
-  "label": "Indian Peafowl",
+  "reference_label": "Indian Flying Fox",
+  "previous_label": "Unknown call",
+  "label": "Indian Flying Fox",
   "decision": "provisional",
   "reviewer_id": 7,
-  "recorded_at": "2026-12-24T15:01:09.561239Z",
-  "reason": "incorrect_label"
+  "recorded_at": "2026-12-25T03:10:00Z",
+  "reason": "incorrect_label",
+  "provenance": {
+    "sample_clip_id": "WSA-AUD-0003",
+    "source": "xeno-canto XC825550 (location redacted)",
+    "credit": "Recordist as listed on xeno-canto XC825550",
+    "permission_basis": "Creative Commons BY-NC-ND 4.0, checked on the source page 24 Dec 2026",
+    "reference_label_source": "xeno-canto species label; call type uncertain",
+    "handling_restrictions": "Non-commercial use with credit; do not share edited or trimmed copies",
+    "sample_type": "real",
+    "scope_confirmation": "Team reports CWS online call, 18 Dec 2026: species in scope, internet datasets may be used",
+    "workspace_approval": "Team reports approval on 18 Dec 2026 by CWS Senior Program Manager, Fundraising and Partnership"
+  }
 }

@@ -9,7 +9,7 @@ const service = read('backend/app/services/library_service.py');
 const prNotes = read('README.md');
 const fields = [
   'review_id', 'pattern_id', 'clip_id', 'action', 'reference_label',
-  'previous_label', 'label', 'decision', 'reviewer_id', 'recorded_at', 'reason',
+  'previous_label', 'label', 'decision', 'reviewer_id', 'recorded_at', 'reason', 'provenance',
 ];
 
 assert.deepEqual(Object.keys(example).sort(), [...fields].sort());
@@ -42,7 +42,7 @@ const report = [
   '',
   'Result: PASS',
   '',
-  'The example contains exactly these 11 fields:',
+  'The example contains exactly these 12 fields:',
   fields.map(field => '- ' + field).join('\n'),
   '',
   'Checks performed:',

@@ -15,6 +15,7 @@ export interface LabelReviewRecord {
   reviewer_id: number;
   recorded_at: string;
   reason: LabelReviewReason | null;
+  provenance?: Record<string, string>;
 }
 
 interface Props {
@@ -79,6 +80,9 @@ export function LabelReviewPanel(props: Props) {
       <dt>Reviewer ID</dt><dd>{record.reviewer_id}</dd>
       <dt>Recorded time (UTC)</dt><dd>{record.recorded_at}</dd>
       <dt>Reason</dt><dd>{record.reason || 'Not provided'}</dd>
+      {Object.entries(record.provenance || {}).map(([field, value]) => <React.Fragment key={field}>
+        <dt>{field.replace(/_/g, ' ')}</dt><dd>{value}</dd>
+      </React.Fragment>)}
     </dl> : legacyReview ? <dl>
       <dt>Label</dt><dd>{legacyReview.human_label || legacyReview.species_name || 'Not recorded'}</dd>
       <dt>Decision</dt><dd>{legacyReview.identification_status || 'Not recorded'}</dd>

@@ -30,7 +30,7 @@ const html = render({});
 for (const label of ['Confirm label', 'Correct label', 'Saved review record', 'Reference label', 'Clip ID', 'Reviewer ID', 'Recorded time (UTC)']) {
   assert.ok(html.includes(label), 'Missing rendered label: ' + label);
 }
-for (const value of Object.values(example)) {
+for (const value of [...Object.values(example).filter(v => typeof v !== 'object'), ...Object.values(example.provenance)]) {
   assert.ok(html.includes(String(value)), 'Missing rendered example value: ' + value);
 }
 assert.ok(render({ action: 'confirm' }).includes('Save confirmation'));

@@ -11,6 +11,8 @@ from app.models.species import Species, CallType, ReferenceRecording, SpeciesSta
 from app.models.audio_segment import AudioSegment, AcousticPattern, PatternOccurrence, PatternStatus
 from app.models.model_management import LibraryVersion
 from app.schemas.species import SpeciesCreate, CallTypeCreate, ReferenceRecordingCreate
+from app.services.clip_provenance import clip_provenance
+from app.services.location_filter import has_location, redact_location
 from app.services.species_service import SpeciesService
 from app.recognition.engine import RecognitionEngine
 from app.core.config import settings
@@ -387,6 +389,8 @@ class LibraryService:
             select(AcousticPattern)
             .options(selectinload(AcousticPattern.occurrences))
             .where(AcousticPattern.id == pattern_id)
+            # Lock the row so concurrent reviews cannot overwrite each other.
+            .with_for_update()
         )
         pattern = result.scalar_one_or_none()
         if not pattern:
@@ -414,8 +418,22 @@ class LibraryService:
             raise ValueError("A label of 1 to 255 characters is required")
         if action == "correct" and label == previous_label:
             raise ValueError("Enter a different label for a correction")
+        if has_location(label):
+            raise ValueError("Label contains location details. Correct it without them")
+        # Older labels may hold coordinates, so clean the values copied into the record.
+        previous_label = redact_location(previous_label)
+        reference_label = redact_location(reference_label)
         if reason not in (None, "listened", "incorrect_label", "uncertain"):
             raise ValueError("Unknown review reason")
+
+        from app.models.recording import Recording
+
+        # Used only to match the sample's provenance; the filename is not saved.
+        source_filename = await self.session.scalar(
+            select(Recording.original_filename)
+            .join(AudioSegment, AudioSegment.recording_id == Recording.id)
+            .where(AudioSegment.id == clip_id)
+        )
 
         now = datetime.utcnow()
         record = {
@@ -430,6 +448,7 @@ class LibraryService:
             "reviewer_id": reviewer_id,
             "recorded_at": now.isoformat() + "Z",
             "reason": reason,
+            "provenance": clip_provenance(source_filename),
         }
         meta = dict(pattern.extra_metadata or {})
         records = list(meta.get("label_review_records", []))

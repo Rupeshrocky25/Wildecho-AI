@@ -41,7 +41,7 @@ def test_confirm_and_correct_save_structured_records():
     assert second["recorded_at"].endswith("Z")
     assert set(second) == {
         "review_id", "pattern_id", "clip_id", "action", "reference_label", "previous_label",
-        "label", "decision", "reviewer_id", "recorded_at", "reason",
+        "label", "decision", "reviewer_id", "recorded_at", "reason", "provenance",
     }
     assert pattern.extra_metadata["label_review_records"] == [first, second]
     assert pattern.human_label == "Wind"
@@ -62,7 +62,7 @@ def test_review_without_verified_reference_records_null():
     pattern.verified_species_id = None
     record = asyncio.run(service.review_label(3, 26, "confirm", 7))
     assert record["reference_label"] is None
-    service.session.scalar.assert_not_awaited()
+    assert service.session.scalar.await_count == 1  # filename lookup only
 
 def test_documented_example_matches_persisted_review_fields():
     import json
@@ -79,7 +79,7 @@ def test_documented_example_matches_persisted_review_fields():
     # Exact field equality also excludes recording paths and location metadata.
     assert set(example) == set(saved) == {
         "review_id", "pattern_id", "clip_id", "action", "reference_label",
-        "previous_label", "label", "decision", "reviewer_id", "recorded_at", "reason",
+        "previous_label", "label", "decision", "reviewer_id", "recorded_at", "reason", "provenance",
     }
     UUID(example["review_id"])
     assert datetime.fromisoformat(example["recorded_at"].replace("Z", "+00:00")).tzinfo
@@ -89,3 +89,38 @@ def test_documented_example_matches_persisted_review_fields():
     assert example["decision"] == "provisional"
     assert example["reviewer_id"] > 0
     assert pattern.extra_metadata["label_review_records"][-1] == saved
+
+
+def test_correction_with_coordinates_is_rejected():
+    service, pattern = make_review_service()
+    for text in ("Rain 12.9716, 77.5946", "Rain at GPS point", "Rain lat: 12", "Rain 12\u00b0N"):
+        try:
+            asyncio.run(service.review_label(3, 26, "correct", 7, corrected_label=text))
+        except ValueError as exc:
+            assert "location" in str(exc)
+        else:
+            raise AssertionError("Location text accepted: " + text)
+    assert pattern.human_label == "Rain"
+    service.session.commit.assert_not_awaited()
+
+
+def test_old_label_with_coordinates_is_redacted_in_record():
+    service, pattern = make_review_service()
+    pattern.human_label = "Koel 12.9716, 77.5946"
+    record = asyncio.run(service.review_label(3, 26, "correct", 7, corrected_label="Asian Koel"))
+    assert record["previous_label"] == "[location removed]"
+
+
+def test_sample_provenance_is_saved_without_filename_or_location():
+    service, pattern = make_review_service()
+    pattern.verified_species_id = None
+    service.session.scalar = AsyncMock(return_value="XC825550 - Indian Flying Fox 12.9716, 77.5946.mp3")
+    record = asyncio.run(service.review_label(3, 26, "confirm", 7))
+    assert record["provenance"]["sample_clip_id"] == "WSA-AUD-0003"
+    assert "12.9716" not in str(record) and ".mp3" not in str(record)
+
+
+def test_unlisted_clip_provenance_is_not_recorded():
+    service, _ = make_review_service()
+    record = asyncio.run(service.review_label(3, 26, "confirm", 7))
+    assert set(record["provenance"].values()) == {"not recorded"}

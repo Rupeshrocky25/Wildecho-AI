@@ -2,7 +2,7 @@
 
 Result: PASS
 
-The example contains exactly these 11 fields:
+The example contains exactly these 12 fields:
 - review_id
 - pattern_id
 - clip_id
@@ -14,6 +14,7 @@ The example contains exactly these 11 fields:
 - reviewer_id
 - recorded_at
 - reason
+- provenance
 
 Checks performed:
 - Parsed the example JSON and checked field names and key value types.
