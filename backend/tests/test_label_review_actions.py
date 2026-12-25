@@ -124,3 +124,36 @@ def test_unlisted_clip_provenance_is_not_recorded():
     service, _ = make_review_service()
     record = asyncio.run(service.review_label(3, 26, "confirm", 7))
     assert set(record["provenance"].values()) == {"not recorded"}
+
+
+def test_complete_saved_record_matches_example_and_excludes_location_fields():
+    import json
+    from pathlib import Path
+
+    example = json.loads((Path(__file__).resolve().parents[2] /
+                          "docs/label-review-record.example.json").read_text(encoding="utf-8"))
+    service, pattern = make_review_service()
+    pattern.human_label = example["previous_label"]
+    service.session.scalar = AsyncMock(side_effect=[
+        example["reference_label"], "XC825550 sample.mp3"
+    ])
+    saved = asyncio.run(service.review_label(
+        example["pattern_id"], example["clip_id"], "correct", example["reviewer_id"],
+        corrected_label=example["label"], reason=example["reason"]
+    ))
+
+    # The generated UUID and timestamp vary on each review.
+    assert {k: v for k, v in saved.items() if k not in {"review_id", "recorded_at"}} == {
+        k: v for k, v in example.items() if k not in {"review_id", "recorded_at"}
+    }
+    assert set(saved["provenance"]) == {
+        "sample_clip_id", "source", "credit", "permission_basis",
+        "reference_label_source", "handling_restrictions", "sample_type",
+        "scope_confirmation", "workspace_approval",
+    }
+    excluded = {"location", "latitude", "longitude", "coordinates", "gps",
+                "recording_location", "filename", "file_path"}
+    assert excluded.isdisjoint(saved)
+    assert excluded.isdisjoint(saved["provenance"])
+    assert pattern.extra_metadata["label_review_records"][-1] == saved
+    service.session.commit.assert_awaited_once()
